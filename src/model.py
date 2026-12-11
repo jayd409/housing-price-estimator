@@ -8,8 +8,12 @@ def train_price_models(df):
     Perform cross-validation and compute feature importance.
     """
     # Select numeric features for regression
-    feature_cols = [c for c in df.columns if c not in ['price', 'region', 'neighborhood']]
-    X = df[feature_cols].values
+    # Numeric features plus one-hot market tier (location effect)
+    base = df.drop(columns=['price', 'region', 'neighborhood', 'tier', 'latitude', 'longitude'])
+    tiers = pd.get_dummies(df['tier'], prefix='tier', dtype=int).drop(columns='tier_Affordable')
+    design = pd.concat([base, tiers], axis=1)
+    feature_cols = list(design.columns)
+    X = design.values.astype(float)
     y = df['price'].values
     feature_names = np.array(feature_cols)
 

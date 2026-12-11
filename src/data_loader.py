@@ -3,117 +3,80 @@ import numpy as np
 import os
 
 def load_data():
-    """
-    Load California Housing dataset. Attempts scikit-learn's cached version,
-    falls back to synthetic data if unavailable.
-    """
+    """Return the simulated housing dataset (fixed seed, so runs are repeatable)."""
     os.makedirs('data', exist_ok=True)
+    df = _generate_synthetic(5000)
+    return df
 
-    # Try sklearn's California Housing
-    try:
-        from sklearn.datasets import fetch_california_housing
-        data = fetch_california_housing(as_frame=True)
-        df = data.frame.copy()
-        df.columns = ['median_income', 'house_age', 'avg_rooms', 'avg_bedrooms',
-                      'population', 'avg_occupancy', 'latitude', 'longitude', 'price']
-        # Scale price from [0, 5] to actual dollars
-        df['price'] = (df['price'] * 100000).round(0)
-        df['region'] = df['latitude'].apply(
-            lambda x: 'Bay Area' if x > 37.3 else 'SoCal' if x < 34.5 else 'Central CA'
-        )
-        df.to_csv('data/housing_data.csv', index=False)
-        print(f"  Loaded California Housing dataset: {len(df):,} real records")
-        return df
-    except ImportError:
-        print("  sklearn not available, using synthetic data")
-    except Exception as e:
-        print(f"  Could not fetch California Housing ({type(e).__name__}), using synthetic")
+# Neighborhood -> (market tier, approximate latitude, longitude)
+NEIGHBORHOODS = {
+    'Beverly Hills':      ('Luxury',     34.07, -118.40),
+    'Palo Alto':          ('Luxury',     37.44, -122.14),
+    'Boston Back Bay':    ('Luxury',     42.35,  -71.08),
+    'Seattle Eastside':   ('High-End',   47.61, -122.20),
+    'San Diego Coastal':  ('High-End',   32.75, -117.25),
+    'Miami Beach':        ('High-End',   25.79,  -80.13),
+    'Dallas Park Cities': ('High-End',   32.84,  -96.80),
+    'Austin Downtown':    ('Mid-Range',  30.27,  -97.74),
+    'Denver Park':        ('Mid-Range',  39.74, -104.99),
+    'Portland Pearl':     ('Mid-Range',  45.53, -122.68),
+    'Chicago North':      ('Mid-Range',  41.95,  -87.65),
+    'Nashville Hills':    ('Affordable', 36.16,  -86.78),
+    'Atlanta Central':    ('Affordable', 33.75,  -84.39),
+    'Phoenix Valley':     ('Affordable', 33.45, -112.07),
+    'Austin Heights':     ('Affordable', 30.35,  -97.70),
+}
+REGION = {'Beverly Hills': 'California', 'Palo Alto': 'California', 'San Diego Coastal': 'California',
+          'Boston Back Bay': 'Massachusetts', 'Seattle Eastside': 'Washington', 'Miami Beach': 'Florida',
+          'Dallas Park Cities': 'Texas', 'Austin Downtown': 'Texas', 'Austin Heights': 'Texas',
+          'Denver Park': 'Colorado', 'Portland Pearl': 'Oregon', 'Chicago North': 'Illinois',
+          'Nashville Hills': 'Tennessee', 'Atlanta Central': 'Georgia', 'Phoenix Valley': 'Arizona'}
+# Tier -> (median household income in $10k units, location premium in $)
+TIER = {'Luxury': (14.0, 650_000), 'High-End': (10.0, 300_000),
+        'Mid-Range': (7.5, 120_000), 'Affordable': (5.5, 0)}
 
-    return _generate_synthetic(5000)
 
-def _generate_synthetic(n=2000):
-    """Generate realistic US housing market data with real neighborhood names."""
+def _generate_synthetic(n=5000):
+    """Simulated home sales. Income is generated independently of price, and
+    price is then built from location, income, size, age and amenities plus noise."""
     rng = np.random.default_rng(42)
+    names = list(NEIGHBORHOODS)
+    nbr = rng.choice(names, n)
+    tier = np.array([NEIGHBORHOODS[x][0] for x in nbr])
+    lat = np.array([NEIGHBORHOODS[x][1] for x in nbr]) + rng.normal(0, 0.02, n)
+    lon = np.array([NEIGHBORHOODS[x][2] for x in nbr]) + rng.normal(0, 0.02, n)
 
-    neighborhoods = [
-        'Beverly Hills', 'Palo Alto', 'Austin Heights', 'Denver Park', 'Phoenix Valley',
-        'Atlanta Central', 'Chicago North', 'Seattle Eastside', 'Boston Back Bay', 'Miami Beach',
-        'San Diego Coastal', 'Portland Pearl', 'Nashville Hills', 'Dallas Park Cities', 'Austin Downtown'
-    ]
-
-    # Realistic neighborhood quality tiers with price ranges
-    neighborhood_list = rng.choice(neighborhoods, n)
-
-    # Base price by neighborhood quality
-    price_base = np.zeros(n)
-    for i, nbr in enumerate(neighborhoods):
-        mask = neighborhood_list == nbr
-        if nbr in ['Beverly Hills', 'Palo Alto', 'Austin Heights']:
-            # Luxury: $800K-$2M
-            price_base[mask] = rng.uniform(800000, 2000000, mask.sum())
-        elif nbr in ['Denver Park', 'Phoenix Valley', 'Atlanta Central']:
-            # High-End: $500K-$900K
-            price_base[mask] = rng.uniform(500000, 900000, mask.sum())
-        elif nbr in ['Chicago North', 'Seattle Eastside', 'Boston Back Bay']:
-            # Mid-Range: $300K-$600K
-            price_base[mask] = rng.uniform(300000, 600000, mask.sum())
-        elif nbr in ['Miami Beach', 'San Diego Coastal', 'Portland Pearl']:
-            # Affordable: $150K-$350K
-            price_base[mask] = rng.uniform(150000, 350000, mask.sum())
-        else:
-            # Economy: $80K-$200K
-            price_base[mask] = rng.uniform(80000, 200000, mask.sum())
+    income = np.array([TIER[t][0] for t in tier]) * rng.lognormal(0, 0.25, n)
+    premium = np.array([TIER[t][1] for t in tier])
 
     bedrooms = rng.choice([1, 2, 3, 4, 5, 6], n, p=[0.05, 0.15, 0.35, 0.30, 0.12, 0.03])
     bathrooms = rng.choice([1, 1.5, 2, 2.5, 3, 4], n, p=[0.08, 0.12, 0.35, 0.20, 0.20, 0.05])
-    sq_ft = (1500 + bedrooms * 600 + rng.normal(0, 800, n)).clip(600, 5000).astype(int)
-
-    # Age (newer homes have higher prices)
+    sq_ft = (600 + bedrooms * 450 + rng.normal(0, 300, n)).clip(500, 6000).round(0)
     house_age = rng.integers(1, 81, n)
-    age_factor = np.maximum(1 - house_age * 0.005, 0.4)  # Depreciation: ~0.5% per year
-
     has_garage = rng.choice([0, 1], n, p=[0.15, 0.85])
     has_pool = rng.choice([0, 1], n, p=[0.75, 0.25])
 
-    price = price_base * (1 + (bedrooms - 3) * 0.08) * age_factor
-    price = price * (1 + has_garage * 0.05) * (1 + has_pool * 0.10)
-    price = price * (1 + sq_ft / 1500 * 0.05)
-    price = price + rng.normal(0, 50000, n)
-    price = np.clip(price, 80000, 2500000).round(0)
-
-    # Derived features (income/value ratio proxy)
-    median_income = (price / 35000).clip(0.5, 15.0)
-
-    # Market density proxy
-    population = rng.integers(500, 5000, n)
-    avg_occupancy = (4 + rng.normal(0, 1.5, n)).clip(1.0, 8.0).round(1)
+    price = (premium + income * 25_000 + sq_ft * 180 + bathrooms * 15_000
+             + has_garage * 20_000 + has_pool * 35_000)
+    price = price * (1 - np.minimum(house_age, 60) * 0.003)          # ~0.3% per year of age
+    price = price * rng.lognormal(0, 0.12, n)                        # unexplained variation
+    price = np.clip(price, 80_000, 4_000_000).round(0)
 
     df = pd.DataFrame({
-        'neighborhood': neighborhood_list,
-        'avg_bedrooms': bedrooms,
-        'avg_bathrooms': bathrooms,
-        'avg_rooms': sq_ft / 150,  # Approximate rooms from sq_ft
+        'neighborhood': nbr,
+        'tier': tier,
+        'bedrooms': bedrooms,
+        'bathrooms': bathrooms,
+        'sq_ft': sq_ft.astype(int),
         'house_age': house_age,
         'has_garage': has_garage,
         'has_pool': has_pool,
-        'median_income': median_income.round(2),
-        'population': population,
-        'avg_occupancy': avg_occupancy,
-        'latitude': rng.uniform(25.0, 48.0, n).round(4),
-        'longitude': rng.uniform(-125.0, -70.0, n).round(4),
+        'median_income': income.round(2),
+        'latitude': lat.round(4),
+        'longitude': lon.round(4),
         'price': price.astype(int),
     })
-
-    # Add region based on neighborhood for SQL queries
-    region_map = {
-        'Beverly Hills': 'California', 'Palo Alto': 'California', 'Austin Heights': 'Texas',
-        'Denver Park': 'Colorado', 'Phoenix Valley': 'Arizona', 'Atlanta Central': 'Georgia',
-        'Chicago North': 'Illinois', 'Seattle Eastside': 'Washington', 'Boston Back Bay': 'Massachusetts',
-        'Miami Beach': 'Florida', 'San Diego Coastal': 'California', 'Portland Pearl': 'Oregon',
-        'Nashville Hills': 'Tennessee', 'Dallas Park Cities': 'Texas', 'Austin Downtown': 'Texas'
-    }
-    df['region'] = df['neighborhood'].map(region_map)
-
+    df['region'] = df['neighborhood'].map(REGION)
     df.to_csv('data/housing_data.csv', index=False)
-    print(f"  Generated {n:,} realistic housing records")
+    print(f"  Generated {n:,} simulated home sales")
     return df

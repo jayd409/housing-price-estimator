@@ -1,31 +1,55 @@
 # Housing Price Estimator
 
-Predicts home prices across 2,000 luxury listings (Beverly Hills, Austin, Denver, Chicago) using OLS and Ridge regression. Price range: $800K-$2M; identifies location and square footage as top features.
+What makes one house worth more than another? This project builds regression models that estimate home prices from location, size and income, and shows which factors carry the most weight.
 
-## Business Question
-What factors drive home prices and which markets are over/undervalued?
+**Live case study:** https://jayd409.github.io/projects/housing-price-estimator/
 
-## Key Findings
-- 2,000 listings across 4 luxury markets analyzed: Beverly Hills $1.2M median, Austin $650K, Denver $595K, Chicago $520K
-- Location explains 68% of variance; sq ft 22%; age 8%; other 2%
-- Ridge regression R²: 0.89 (vs. OLS 0.87); reduces overfitting on luxury outliers
-- RMSE: $125K; enables confident pricing for homes $800K-$2M; accuracy drops outside range
+## Business question
+What drives home prices, and how accurately can a simple model estimate them?
 
-## How to Run
+## Approach
+- Simulates home sales in 15 US neighbourhoods grouped into four market tiers. Household income is generated independently, and price is built from location, income, size, age and amenities plus noise.
+- Fits ordinary least squares and ridge regression (closed form, NumPy) with one-hot market-tier features.
+- Evaluates on a held-out 20% and with cross-validation.
+
+## Key results
+- 5,000 simulated sales.
+- Test R² 0.8964 (OLS) and 0.8965 (ridge), with a cross-validated R² of 0.8895.
+- Test RMSE of about $105,572, against a median price of $750,600.
+
+## Data
+Simulated with a fixed random seed, so every run produces identical results.
+
+## How to run
+Requires Python 3.9 or newer.
+
 ```bash
-pip install pandas numpy matplotlib seaborn scikit-learn
-python3 main.py
+git clone https://github.com/jayd409/housing-price-estimator.git
+cd housing-price-estimator
+pip install -r requirements.txt
+python main.py
 ```
-Open `outputs/dashboard.html` in your browser.
 
-## Project Structure
-- **src/data_loader.py** - Home listing dataset with features
-- **src/model.py** - OLS and Ridge regression implementations
-- **src/visualizer.py** - Price prediction charts and residual analysis
-- **src/database.py** - SQLite storage for predictions and comparables
+Then open `outputs/dashboard.html` in a browser.
 
-## Tech Stack
-Python, Pandas, NumPy, Scikit-learn, Matplotlib, Seaborn
+## Outputs
+- `outputs/dashboard.html`
+- `outputs/price_predictions.csv`
+
+## Project structure
+```
+.gitignore
+main.py
+requirements.txt
+src/data_loader.py
+src/ml_utils.py
+src/model.py
+src/utils.py
+src/visualizer.py
+```
+
+## Tech stack
+Python, pandas, NumPy, Matplotlib, Seaborn
 
 ## Author
-Jay Desai · [jayd409@gmail.com](mailto:jayd409@gmail.com) · [Portfolio](https://jayd409.github.io)
+Jay Desai · [desai.p.jay@gmail.com](mailto:desai.p.jay@gmail.com) · [Portfolio](https://jayd409.github.io) · [GitHub](https://github.com/jayd409)
